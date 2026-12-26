@@ -1,0 +1,19 @@
+; Example PJSIP notes — behaviour sketch, NOT a drop-in config.
+; Your gateway/trunk details will differ. Placeholders only.
+
+; If your mobile gateway or trunk sends P-Asserted-Identity /
+; Remote-Party-ID and you want the dialplan to read the real caller
+; number from those headers, the inbound endpoint needs to trust them:
+;
+; [gateway-endpoint](!)
+; type=endpoint
+; trust_id_inbound=yes
+; send_pai=yes
+;
+; Only enable trust_id_inbound for a gateway/trunk you control or
+; trust — otherwise callers can spoof the asserted identity.
+;
+; Codecs: the adapter speaks 8 kHz audio via AudioSocket, so allow
+; ulaw/alaw on the inbound endpoint, e.g.:
+;
+; allow=!all,ulaw,alaw

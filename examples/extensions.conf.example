@@ -1,0 +1,47 @@
+; Example dialplan excerpts — behaviour sketch, NOT a drop-in config.
+; Adapt to your Asterisk version, gateway and numbering plan, and test
+; with synthetic calls before routing real inbound traffic here.
+;
+; 723 = assistant bridge (adapter.py via AudioSocket)
+; 722 = fallback screener (separate LLM screener, not in this repo)
+
+[inbound]
+; Route your inbound DID/gateway context here.
+exten => _X.,1,NoOp(Inbound call from ${CALLERID(num)})
+ same => n,Goto(bridge,723,1)
+
+[bridge]
+; Capture caller ID from SIP identity headers into a JSON log, then
+; hand the call to the adapter. P-Asserted-Identity is only present if
+; the gateway/trunk sends it and the endpoint trusts it
+; (see pjsip.conf.example: trust_id_inbound).
+exten => 723,1,NoOp(Bridge: capture identity headers)
+ same => n,Set(PAI=${PJSIP_HEADER(read,P-Asserted-Identity)})
+ same => n,Set(RPID=${PJSIP_HEADER(read,Remote-Party-ID)})
+ same => n,System(/usr/local/bin/log-caller.py --caller "${CALLERID(num)}" --pai "${PAI}" --rpid "${RPID}" --log /srv/call-bridge/caller-log.jsonl)
+ same => n,Answer()
+ same => n,AudioSocket(<AUDIOSOCKET_UUID>,127.0.0.1:8094)
+ ; AudioSocket returns when the adapter ends the session. On setup
+ ; failure/busy the adapter writes a fresh failure flag; route those
+ ; callers to the fallback screener instead of dropping them.
+ same => n,Set(FAILED=${SHELL(test -f /srv/call-bridge-spool/assistant-failed.json && find /srv/call-bridge-spool/assistant-failed.json -mmin -1 | wc -l)})
+ same => n,GotoIf($[${FAILED} > 0]?fallback,722,1)
+ same => n,Hangup()
+
+[fallback]
+; Placeholder for your own fallback screener. Guard against loops:
+; a caller who already tried the bridge must not bounce back to 723.
+exten => 722,1,NoOp(Fallback screener)
+ same => n,Answer()
+ ; same => n,AGI(your-fallback-screener)
+ same => n,Hangup()
+
+; Outbound (sketch): a call file dials via the gateway and connects the
+; answered channel to an outbound extension feeding the same adapter,
+; with a distinct AudioSocket UUID from inbound so inbound can abort a
+; waiting outbound session. Caller-ID hiding, where the gateway/carrier
+; permits it, is typically a #31# prefix on the dialled number.
+;
+; Caller-ID writer gotcha: never join shell commands with ';' inside one
+; System() line — Asterisk parses ';' as a dialplan comment and silently
+; truncates the command. Use separate System() lines.

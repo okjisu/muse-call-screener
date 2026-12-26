@@ -1,0 +1,34 @@
+# Browser profile — holds a signed-in session, treat as a credential
+profile/
+*-profile/
+Singleton*
+
+# Secrets
+*secrets*/
+vnc-password.txt
+*.pass
+.env
+.env.*
+
+# Recordings, caller data, logs
+recordings/
+*.wav
+*.mp3
+caller-log*.jsonl
+*.log
+logs/
+
+# Runtime flags and spool
+record-calls.enabled
+assistant-failed.json
+transfer.json
+spool/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS/editor
+.DS_Store
+*.swp
