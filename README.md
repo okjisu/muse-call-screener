@@ -10,6 +10,9 @@ short message on a messaging app. The after-call hook is
 deployment-specific and not included. Its behaviour is documented
 below so you can build your own.
 
+Optional: Tailscale (or another VPN) for remote admin access to
+noVNC — do not publish it to the LAN or internet.
+
 Install: see [SETUP.md](SETUP.md). Security caveats: [SECURITY.md](SECURITY.md).
 
 > **Status: personal hack.** It works for the author. Expect breakage,

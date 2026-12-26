@@ -15,6 +15,8 @@ address, `<THREAD_ID>` with your dedicated screener thread, and every
   and websockify/noVNC if you want visual access to the standby page
 - An assistant account with web live voice calls, signed in once in the
   container's browser profile
+- Optional: Tailscale (or another VPN) for remote admin access to
+  noVNC, which binds to 127.0.0.1 by default in the example.
 - Python 3.11 or 3.12 for the adapter/orchestrator (adapter.py uses
   `audioop`, removed from the standard library in Python 3.13; on
   3.13+ install the `audioop-lts` backport or pin 3.12); `websocket-client` for
