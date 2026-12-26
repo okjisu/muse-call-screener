@@ -14,14 +14,16 @@ Watchdog re-warms/restarts if page/session dies. On caller hangup:
 end virtual call only, return to warm standby. On setup failure: play
 fallback message, terminate. One session at a time; a second caller
 gets the fallback message.
-Docker control via /var/run/docker.sock (mounted). Bridge ports are
-unauthenticated LAN-only; adapter binds loopback only.
+Docker control via /var/run/docker.sock (mounted), allowlisted
+operations on one fixed container only (still host-equivalent if
+the adapter itself is compromised; see SECURITY.md). Bridge PCM
+ports use BRIDGE_TOKEN when set; adapter binds loopback only.
 """
 try:
     import audioop
 except ImportError:  # Python 3.13+ removed audioop; use the backport
     import audioop_lts as audioop
-import http.client, json, math, os, socket, struct, threading
+import http.client, json, math, os, re, socket, struct, threading, uuid
 import time, urllib.request, wave
 
 AS_HOST, AS_PORT = "127.0.0.1", 8094
@@ -32,7 +34,11 @@ MAX_CALL_S = int(os.environ.get("MAX_CALL_S", "185"))  # hard cap ~3min
 INJECT = os.environ.get("INJECT_JS", "/bridge/inject.js")
 FALLBACK_WAV = os.environ.get("FALLBACK_WAV", "/bridge/fallback-8k.wav")
 HOLD_WAV = os.environ.get("HOLD_WAV", "/bridge/connecting-8k.wav")
-FAIL_FLAG = "/spool/assistant-failed.json"
+FAIL_DIR = os.environ.get("FAIL_DIR", "/spool")
+BRIDGE_TOKEN = os.environ.get("BRIDGE_TOKEN", "")
+CONTAINER = os.environ.get("BROWSER_CONTAINER", "assistant-call")
+if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", CONTAINER):
+    raise SystemExit("invalid BROWSER_CONTAINER")
 # Call recording: OFF by default. Enabled only while
 # /bridge/record-calls.enabled exists; toggle by creating/removing it.
 REC_FLAG = os.environ.get("REC_FLAG", "/bridge/record-calls.enabled")
@@ -51,7 +57,18 @@ class DockerHTTP(http.client.HTTPConnection):
         self.sock.settimeout(self.timeout if isinstance(self.timeout,(int,float)) else 30)
         self.sock.connect("/var/run/docker.sock")
 
+ALLOWED_POSTS = {"/containers/%s/start" % CONTAINER,
+                 "/containers/%s/restart?t=5" % CONTAINER}
+ALLOWED_EXECS = {("python3", "/bridge/orchestrate.py", m)
+                 for m in ("warm", "warm-reload", "start", "stop")}
+CDP_PROBE = ("python3", "-c",
+             "import urllib.request;print(urllib.request.urlopen("
+             "'http://127.0.0.1:9222/json/list',timeout=3).status)")
+ALLOWED_EXECS.add(CDP_PROBE)
+
 def docker_post(path):
+    if path not in ALLOWED_POSTS:
+        raise ValueError("docker operation not allowlisted: %r" % path)
     c = DockerHTTP("localhost")
     c.request("POST", path)
     r = c.getresponse(); r.read(); c.close()
@@ -59,10 +76,12 @@ def docker_post(path):
 
 # ---------- orchestration via docker exec (CDP loopback-only) ----------
 def docker_exec(cmd, timeout=100):
+    if tuple(cmd) not in ALLOWED_EXECS:
+        raise ValueError("docker exec not allowlisted: %r" % (cmd,))
     c = DockerHTTP("localhost")
     body = json.dumps({"AttachStdout": True, "AttachStderr": True,
                        "Cmd": cmd}).encode()
-    c.request("POST", "/containers/assistant-call/exec", body,
+    c.request("POST", "/containers/%s/exec" % CONTAINER, body,
               {"Content-Type": "application/json"})
     r = c.getresponse(); eid = json.loads(r.read())["Id"]; c.close()
     c = DockerHTTP("localhost", timeout=timeout)
@@ -80,7 +99,7 @@ def docker_exec(cmd, timeout=100):
 def container_running():
     try:
         c = DockerHTTP("localhost")
-        c.request("GET", "/containers/assistant-call/json")
+        c.request("GET", "/containers/%s/json" % CONTAINER)
         r = c.getresponse(); d = json.loads(r.read()); c.close()
         return bool(d.get("State", {}).get("Running"))
     except Exception:
@@ -99,7 +118,7 @@ def _warm_standby(reason=""):
         mode = "warm" if reason == "watchdog" else "warm-reload"
         if not container_running():
             log("warm: docker start assistant-call", reason,
-                docker_post("/containers/assistant-call/start"))
+                docker_post("/containers/%s/start" % CONTAINER))
         out = docker_exec(["python3", "/bridge/orchestrate.py", mode], 90)
         ok = "WARM" in out
         log("warm:", "ok" if ok else "FAILED", out.strip().replace("\n", " | ")[-300:])
@@ -113,7 +132,7 @@ def watchdog():
         try:
             if not warm_standby("watchdog"):
                 log("watchdog: restarting assistant-call")
-                docker_post("/containers/assistant-call/restart?t=5")
+                docker_post("/containers/%s/restart?t=5" % CONTAINER)
                 time.sleep(10)
                 warm_standby("watchdog-restart")
         except Exception as e:
@@ -124,7 +143,7 @@ def start_virtual_call(deadline):
     if container_running():
         log("assistant-call warm (already running)")
     else:
-        log("docker start assistant-call:", docker_post("/containers/assistant-call/start"))
+        log("docker start assistant-call:", docker_post("/containers/%s/start" % CONTAINER))
     # wait CDP inside container via exec probe
     while time.time() < deadline:
         try:
@@ -173,13 +192,52 @@ def wav_pcm(path):
     except Exception:
         return b""
 
-def write_fail_flag():
-    """Dialplan 723 tail checks this fresh flag -> Goto 722 (Coco)."""
+def write_fail_flag(session_id):
+    """Per-call flag: dialplan checks assistant-failed-<uuid>.json for
+    its own AudioSocket UUID, so a busy-rejected caller cannot flip
+    the active call into fallback."""
+    if not re.fullmatch(r"[0-9a-f]{32}", session_id or ""):
+        return
     try:
-        with open(FAIL_FLAG, "w") as f:
-            f.write(json.dumps({"epoch": time.time()}))
+        tmp = os.path.join(FAIL_DIR, ".failed-%s.tmp" % session_id)
+        with open(tmp, "w") as f:
+            f.write(json.dumps({"epoch": time.time(), "session": session_id}))
+        os.replace(tmp, os.path.join(
+            FAIL_DIR, "assistant-failed-%s.json" % session_id))
     except OSError:
         pass
+
+def read_session_id(conn):
+    """Read AudioSocket frames until the UUID frame (type 0x01).
+    Returns (session_id_hex, leftover_bytes)."""
+    conn.settimeout(2.0)
+    buf = b""
+    try:
+        while True:
+            while len(buf) < 3:
+                chunk = conn.recv(8192)
+                if not chunk: return uuid.uuid4().hex, buf
+                buf += chunk
+            typ, ln = struct.unpack(">BH", buf[:3])
+            while len(buf) < 3 + ln:
+                chunk = conn.recv(8192)
+                if not chunk: return uuid.uuid4().hex, buf
+                buf += chunk
+            payload, buf = buf[3:3+ln], buf[3+ln:]
+            if typ == 0x01 and ln == 16:
+                return payload.hex(), buf
+            if typ == 0x00:
+                return uuid.uuid4().hex, buf
+    except OSError:
+        return uuid.uuid4().hex, buf
+    finally:
+        conn.settimeout(None)
+
+def bridge_connect(port):
+    sock = socket.create_connection((BRIDGE_HOST, port), timeout=10)
+    if BRIDGE_TOKEN:
+        sock.sendall(("AUTH %s\n" % BRIDGE_TOKEN).encode())
+    return sock
 
 HOLD_CLIP = wav_pcm(HOLD_WAV)  # preloaded at startup: first frame out is the hold message
 
@@ -214,6 +272,11 @@ class Session:
         self.ready = False
         self.send_lock = threading.Lock()
         self.in_sock = None   # -> bridge 8098
+        self.out_sock = None  # -> bridge 8099
+        self.session_id = None
+        self.pending = b""
+        self.threads = []
+        self.cleaned = False
         self.out_buf = bytearray()  # 8k PCM from assistant awaiting pacing
         self.out_lock = threading.Lock()
         self.up_state = None; self.down_leftover = b""
@@ -372,35 +435,62 @@ class Session:
         except OSError:
             pass
         log("assistant-out reader ended splice_repairs=%d" % self.splice_repairs)
+        if self.ready and self.alive:
+            # Assistant/bridge gone mid-call: end session instead of
+            # sending silence until the call cap.
+            log("assistant disconnected, ending session")
+            self.alive = False
+            try: self.conn.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+
+    def cleanup(self, stop_virtual=True):
+        if self.cleaned:
+            return
+        self.cleaned = True
+        self.alive = False
+        for sk in (self.in_sock, self.out_sock):
+            try:
+                if sk: sk.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+            try:
+                if sk: sk.close()
+            except OSError: pass
+        for t in self.threads:
+            t.join(timeout=2)
+        self.save_recording()
+        if stop_virtual:
+            stop_virtual_call()
+        try: self.conn.close()
+        except OSError: pass
 
     def run(self):
-        log("audiosocket session", self.addr,
+        self.session_id, self.pending = read_session_id(self.conn)
+        log("audiosocket session", self.addr, self.session_id[:8],
             "recording=on" if self.recording else "recording=off")
-        threading.Thread(target=self.sender, daemon=True).start()
+        sender = threading.Thread(target=self.sender, daemon=True)
+        self.threads.append(sender); sender.start()
         try:
-            with warm_lock:
-                start_virtual_call(time.time() + SETUP_TIMEOUT)
-            self.in_sock = socket.create_connection((BRIDGE_HOST, 8098), timeout=10)
-            out_sock = socket.create_connection((BRIDGE_HOST, 8099), timeout=10)
-            for sk in (self.in_sock, out_sock, self.conn):
-                sk.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            threading.Thread(target=self.assistant_out_reader, args=(out_sock,),
-                             daemon=True).start()
-            self.ready = True
-            log("audio open both ways setup=%.1fs" % (time.time() - self.started))
-        except Exception as e:
-            log("setup failed:", type(e).__name__, e)
-            self.ready = False
-            write_fail_flag()
-            try: self.send_frame(0x00)
-            except OSError: pass
-            self.alive = False
-            self.save_recording()
-            stop_virtual_call()
-            return
-        buf = b""
-        self.conn.settimeout(1.0)
-        try:
+            try:
+                with warm_lock:
+                    start_virtual_call(time.time() + SETUP_TIMEOUT)
+                self.in_sock = bridge_connect(8098)
+                self.out_sock = bridge_connect(8099)
+                for sk in (self.in_sock, self.out_sock, self.conn):
+                    sk.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                reader = threading.Thread(target=self.assistant_out_reader,
+                                          args=(self.out_sock,), daemon=True)
+                self.threads.append(reader); reader.start()
+                self.ready = True
+                log("audio open both ways setup=%.1fs" % (time.time() - self.started))
+            except Exception as e:
+                log("setup failed:", type(e).__name__, e)
+                self.ready = False
+                write_fail_flag(self.session_id)
+                try: self.send_frame(0x00)
+                except OSError: pass
+                return
+            buf = self.pending
+            self.conn.settimeout(1.0)
             while self.alive:
                 try: data = self.conn.recv(8192)
                 except socket.timeout: continue
@@ -424,15 +514,7 @@ class Session:
         except OSError as e:
             log("session error:", e)
         finally:
-            self.alive = False
-            for s in (self.in_sock,):
-                try:
-                    if s: s.close()
-                except OSError: pass
-            self.save_recording()
-            stop_virtual_call()
-            try: self.conn.close()
-            except OSError: pass
+            self.cleanup()
             log("session ended", self.addr, "max_out_buf=%dB" % self.max_out_buf)
 
 def flag_mirror():
@@ -463,7 +545,8 @@ def serve():
         if not session_lock.acquire(blocking=False):
             log("busy, fallback for", addr)
             def reject(c=conn):
-                write_fail_flag()
+                sid, _ = read_session_id(c)
+                write_fail_flag(sid)
                 try:
                     c.sendall(struct.pack(">BH", 0x00, 0))
                 except OSError: pass

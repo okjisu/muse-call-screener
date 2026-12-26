@@ -37,19 +37,9 @@ UI, and the assistant's voice is tapped back out to the phone line:
 
 ## Potential uses
 
-Built-in phone screening has a fixed prompt. This screener's prompt is
-editable, and that changes what the number can do. For example:
+Built-in phone screening asks one fixed question. Here the prompt is yours to write, so the same number can do different jobs. A shop can take orders and callback numbers after hours. A tradie can collect the job, address and urgency, with a tidy brief waiting in chat. Support calls can start with the order number, with only refunds passed to a human. Rental enquiries can be asked budget, move-in date and household size before anyone rings back.
 
-- After-hours business line, taking orders and callback numbers while
-  you're closed
-- Rental enquiries that ask budget, move-in date and household size
-- Tradie quote intake with address and urgency, brief waiting in chat
-- Support triage that gets the order number first and only passes
-  refunds to a human
-- An elderly parent's line where family ring through and scams get
-  screened out
-- A second number for selling online, buyers screened, address never
-  given until you approve
+It also works defensively. An elderly parent's line can let family ring through and screen out scams. A second number for selling online can screen buyers and keep your address private until you approve giving it out.
 
 ## Architecture
 
@@ -133,9 +123,10 @@ Recording laws vary by jurisdiction — see [SECURITY.md](SECURITY.md).
 - Depends on the Muse web UI's internals (DOM, Call button, audio
   tracks, and a CSP workaround via `--disable-web-security`). It will
   break when the UI changes. No supported API is used.
-- Bridge ports 8097–8099 are unauthenticated raw PCM, LAN-only by
-  design. The adapter has Docker socket access. Never expose any of
-  this to the internet; token auth is future work.
+- Bridge PCM ports require `BRIDGE_TOKEN` when bound beyond loopback
+  and the browser WebSocket only accepts loopback peers. The adapter
+  still has Docker socket access (allowlisted operations only, but
+  see SECURITY.md). Never expose any of this to the internet.
 - A signed-in assistant session sits always-on in the container
   profile. noVNC is password-protected, but the profile itself is a
   credential. Treat the host as trusted.

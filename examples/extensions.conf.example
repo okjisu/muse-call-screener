@@ -27,11 +27,14 @@ exten => 723,1,NoOp(Bridge: capture identity headers)
  same => n,Set(RPID_SAFE=${FILTER(a-zA-Z0-9@.:+_-,${RPID})})
  same => n,System(/usr/local/bin/log-caller.py --caller "${CALLER_SAFE}" --pai "${PAI_SAFE}" --rpid "${RPID_SAFE}" --log /srv/call-bridge/caller-log.jsonl)
  same => n,Answer()
- same => n,AudioSocket(<AUDIOSOCKET_UUID>,127.0.0.1:8094)
+ ; Per-call session UUID: the adapter keys its failure flag to this
+ ; UUID, so a busy-rejected caller cannot flip another call.
+ same => n,Set(SESSION_ID=${SHELL(uuidgen | tr -d '-' | tr 'A-Z' 'a-z')})
+ same => n,AudioSocket(${SESSION_ID},127.0.0.1:8094)
  ; AudioSocket returns when the adapter ends the session. On setup
- ; failure/busy the adapter writes a fresh failure flag; route those
- ; callers to the fallback screener instead of dropping them.
- same => n,Set(FAILED=${SHELL(test -f /srv/call-bridge-spool/assistant-failed.json && find /srv/call-bridge-spool/assistant-failed.json -mmin -1 | wc -l)})
+ ; failure/busy the adapter writes this call's failure flag; route
+ ; those callers to the fallback screener instead of dropping them.
+ same => n,Set(FAILED=${SHELL(test -f /srv/call-bridge-spool/assistant-failed-${SESSION_ID}.json && echo 1 || echo 0)})
  same => n,GotoIf($[${FAILED} > 0]?fallback,722,1)
  same => n,Hangup()
 

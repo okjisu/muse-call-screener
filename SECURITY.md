@@ -3,24 +3,31 @@
 Read this before running anything. This project deliberately does
 several things that are unsafe outside a trusted LAN.
 
-- **Unauthenticated bridge ports.** Ports 8097–8099 carry raw PCM with
-  no authentication. Anyone who can reach them can feed audio into the
-  assistant's microphone or listen to the assistant's side of a call.
-  Bind them to a LAN address only, firewall them, and never port-forward
-  them. Token authentication is future work, not present.
-- **Docker socket access.** The adapter mounts `/var/run/docker.sock`
-  to start/stop and exec into the browser container. Anything that
-  compromises the adapter effectively controls Docker on the host.
+- **Bridge ports.** Ports 8098–8099 carry raw PCM. They require
+  `BRIDGE_TOKEN` authentication whenever the bridge binds beyond
+  loopback (the bridge refuses to start otherwise), and the browser
+  WebSocket on 8097 only accepts loopback peers. One browser, one
+  feeder and two listeners max. The token is a shared secret over
+  plain TCP: anyone who can sniff the LAN segment can replay it.
+  Bind to a LAN address only, firewall, never port-forward.
+- **Docker socket access.** The adapter mounts `/var/run/docker.sock`.
+  Its own code only issues allowlisted operations (start/restart and
+  fixed `orchestrate.py` execs) against one fixed container name, but
+  that constrains the adapter's behaviour, not an attacker who
+  compromises the adapter process: socket access is still
+  host-administrator-equivalent. A constrained control service in
+  front of the socket is the proper fix and is not included.
 - **Signed-in session as a credential.** The Chromium profile holds an
   always-on signed-in assistant session. Whoever gets the profile (or
   the noVNC password) gets the account session. Keep the profile and
   secrets directories out of version control (see `.gitignore`), keep
   noVNC password-protected and LAN-only, and treat the host as trusted.
 - **`--disable-web-security`.** Chromium runs with web security disabled
-  because the assistant site's CSP blocks the bridge WebSocket. Use a
-  dedicated profile that visits nothing else.
+  because the assistant site's CSP blocks the bridge WebSocket. The
+  sandbox stays on in the example. Use a dedicated profile that
+  visits nothing else, ideally on an isolated container network.
 - **CDP is powerful.** The DevTools port can drive the signed-in page.
-  Keep it loopback-only on the host.
+  It binds loopback inside the container and is not published.
 - **Prompt-based identity behaviour.** The screener's refusal to admit
   it is an AI is a prompt instruction, not a guarantee. A determined
   caller may extract an admission or other information. Do not rely on

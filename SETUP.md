@@ -50,7 +50,7 @@ Three pieces run on the host:
 3. Edit `src/coco-prime.txt` for your screener persona. Note the
    example tells emergency callers to dial 000 — change that to your
    local emergency number.
-4. Start the browser container with
+4. Set `BRIDGE_TOKEN` in your shell, then start the browser container with
    `examples/run-browser-container.sh`, after replacing the image name,
    LAN address and `<THREAD_ID>`. Sign in to the assistant account via
    noVNC once; the profile persists in `/srv/call-bridge/profile`.
@@ -73,6 +73,8 @@ Three pieces run on the host:
 | Variable | Default | Meaning |
 |---|---|---|
 | `BRIDGE_HOST` | `192.0.2.10` | Host running `bridge.py` (LAN address) |
+| `BRIDGE_TOKEN` | (required off-loopback) | Shared secret for bridge PCM ports; same value in browser container and adapter |
+| `BROWSER_CONTAINER` | `assistant-call` | Fixed container the adapter may control |
 | `CDP_URL` | `http://127.0.0.1:9223` | Chromium DevTools endpoint (host side) |
 | `SETUP_TIMEOUT` | `90` | Seconds to wait for screener setup |
 | `MAX_CALL_S` | `185` | Hard call cap in seconds |
@@ -87,14 +89,15 @@ Three pieces run on the host:
 | Port | Bind | Purpose |
 |---|---|---|
 | 8094 | loopback | Asterisk AudioSocket → adapter |
-| 8097 | LAN only | WebSocket, browser page ↔ bridge |
-| 8098 | LAN only | Raw PCM in (caller → virtual mic), s16le mono 48 kHz |
-| 8099 | LAN only | Raw PCM out (assistant voice → caller) |
-| 6081 | LAN only | noVNC (password-protected) |
-| 9223 | loopback | Chromium CDP (host side) |
+| 8097 | LAN published, loopback peers only | WebSocket, browser page ↔ bridge |
+| 8098 | LAN only, token auth | Raw PCM in (caller → virtual mic), s16le mono 48 kHz |
+| 8099 | LAN only, token auth | Raw PCM out (assistant voice → caller) |
+| 6081 | loopback | noVNC (password-protected) |
+| 9222 | container loopback, unpublished | Chromium CDP |
 
-None of the bridge ports are authenticated. LAN-only is a requirement,
-not a suggestion — see [SECURITY.md](SECURITY.md).
+Generate `BRIDGE_TOKEN` once (`openssl rand -hex 32`), store it mode
+600, and pass the same value to the browser container and adapter.
+LAN-only is still a requirement — see [SECURITY.md](SECURITY.md).
 
 
 ## After-call summary (not included)
