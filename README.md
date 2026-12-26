@@ -1,12 +1,14 @@
 # Muse call screener
 
-A self-hosted call screener. An AI assistant answers as a call screener ("Coco"
-in the example prime prompt). It asks who is calling and why, takes
-a message and callback number, and closes within about three
-minutes. After the call, the operator gets a dot-point summary plus
-the recording in chat, and a short message on a messaging app. The
-after-call hook is deployment-specific and not included. Its
-behaviour is documented below so you can build your own.
+Leverage Muse AI to answer your phone. Muse can't receive calls, so
+this bridges a real phone number into Muse's live voice chat and lets
+Muse screen your callers: it answers as "Coco" (in the example prime
+prompt), asks who is calling and why, takes a message and callback
+number, and closes within about three minutes. After the call, the
+operator gets a dot-point summary plus the recording in chat, and a
+short message on a messaging app. The after-call hook is
+deployment-specific and not included. Its behaviour is documented
+below so you can build your own.
 
 > **Status: personal hack.** It works for the author. Expect breakage,
 > especially when the assistant's web UI changes. No supported
