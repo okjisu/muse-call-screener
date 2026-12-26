@@ -17,7 +17,11 @@ gets the fallback message.
 Docker control via /var/run/docker.sock (mounted). Bridge ports are
 unauthenticated LAN-only; adapter binds loopback only.
 """
-import audioop, http.client, json, math, os, socket, struct, threading
+try:
+    import audioop
+except ImportError:  # Python 3.13+ removed audioop; use the backport
+    import audioop_lts as audioop
+import http.client, json, math, os, socket, struct, threading
 import time, urllib.request, wave
 
 AS_HOST, AS_PORT = "127.0.0.1", 8094

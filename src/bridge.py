@@ -6,9 +6,13 @@ Ports (publish LAN-only on the host 192.0.2.10):
   8099 TCP        PCM out (assistant voice -> listeners), raw s16le mono 48kHz
 Multiple in-feeders/listeners allowed; one browser expected (latest wins).
 """
-import socket, threading, hashlib, base64, struct, sys
+import socket, threading, hashlib, base64, struct, sys, os
 
-HOST = "0.0.0.0"
+# Loopback by default. Set BRIDGE_HOST to a specific LAN address only
+# if the adapter runs on another host/container network namespace.
+# These ports are unauthenticated: never expose them beyond a trusted
+# private network (see SECURITY.md).
+HOST = os.environ.get("BRIDGE_HOST", "127.0.0.1")
 browser_sock = None
 browser_lock = threading.Lock()
 listeners = set()

@@ -9,7 +9,7 @@ export DOCKER_CONFIG=/tmp/docker-config
 D=docker
 $D rm -f assistant-call
 $D run -d --name assistant-call --restart unless-stopped \
-  -p 6081:6080 -p 127.0.0.1:9223:9222 \
+  -p 127.0.0.1:6081:6080 -p 127.0.0.1:9223:9222 \
   -p 192.0.2.10:8097:8097 -p 192.0.2.10:8098:8098 -p 192.0.2.10:8099:8099 \
   -v /srv/call-bridge/profile:/profile \
   -v /srv/call-bridge:/bridge:ro \

@@ -15,7 +15,9 @@ address, `<THREAD_ID>` with your dedicated screener thread, and every
   and websockify/noVNC if you want visual access to the standby page
 - An assistant account with web live voice calls, signed in once in the
   container's browser profile
-- Python 3 for the adapter/orchestrator; `websocket-client` for
+- Python 3.11 or 3.12 for the adapter/orchestrator (adapter.py uses
+  `audioop`, removed from the standard library in Python 3.13; on
+  3.13+ install the `audioop-lts` backport or pin 3.12); `websocket-client` for
   `orchestrate.py` (the bridge itself is stdlib-only)
 - Two short 8 kHz WAV clips you record/generate yourself:
   a hold message (`connecting-8k.wav`) and a fallback message

@@ -18,7 +18,14 @@ exten => _X.,1,NoOp(Inbound call from ${CALLERID(num)})
 exten => 723,1,NoOp(Bridge: capture identity headers)
  same => n,Set(PAI=${PJSIP_HEADER(read,P-Asserted-Identity)})
  same => n,Set(RPID=${PJSIP_HEADER(read,Remote-Party-ID)})
- same => n,System(/usr/local/bin/log-caller.py --caller "${CALLERID(num)}" --pai "${PAI}" --rpid "${RPID}" --log /srv/call-bridge/caller-log.jsonl)
+; Caller-controlled values must never reach a shell unsanitised.
+; Strip everything except digits/+ for the number, and a conservative
+; charset for identity headers, before any System() call. Prefer
+; AGI/ARI with structured arguments if you build this properly.
+ same => n,Set(CALLER_SAFE=${FILTER(0-9+,${CALLERID(num)})})
+ same => n,Set(PAI_SAFE=${FILTER(a-zA-Z0-9@.:+_-,${PAI})})
+ same => n,Set(RPID_SAFE=${FILTER(a-zA-Z0-9@.:+_-,${RPID})})
+ same => n,System(/usr/local/bin/log-caller.py --caller "${CALLER_SAFE}" --pai "${PAI_SAFE}" --rpid "${RPID_SAFE}" --log /srv/call-bridge/caller-log.jsonl)
  same => n,Answer()
  same => n,AudioSocket(<AUDIOSOCKET_UUID>,127.0.0.1:8094)
  ; AudioSocket returns when the adapter ends the session. On setup
