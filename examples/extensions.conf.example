@@ -35,13 +35,3 @@ exten => 722,1,NoOp(Fallback screener)
  same => n,Answer()
  ; same => n,AGI(your-fallback-screener)
  same => n,Hangup()
-
-; Outbound (sketch): a call file dials via the gateway and connects the
-; answered channel to an outbound extension feeding the same adapter,
-; with a distinct AudioSocket UUID from inbound so inbound can abort a
-; waiting outbound session. Caller-ID hiding, where the gateway/carrier
-; permits it, is typically a #31# prefix on the dialled number.
-;
-; Caller-ID writer gotcha: never join shell commands with ';' inside one
-; System() line — Asterisk parses ';' as a dialplan comment and silently
-; truncates the command. Use separate System() lines.

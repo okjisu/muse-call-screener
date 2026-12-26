@@ -42,11 +42,6 @@ several things that are unsafe outside a trusted LAN.
   without notice and may not be a permitted use under the assistant
   provider's terms. That judgement is the operator's to make.
 
-- **Outbound abuse.** Outbound calling turns the bridge into a
-  dialler. Keep the guardrails: one call at a time, destination
-  allowlist, no retries, job files only from trusted local tooling.
-  Hidden caller ID may breach local rules or carrier terms for some
-  call types — check before enabling it.
 - **After-call data.** Summaries, recordings, caller-ID logs and
   messaging-app notifications are personal data about callers.
   Retention and deletion (including silent-caller recordings) are

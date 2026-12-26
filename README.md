@@ -1,7 +1,6 @@
 # Muse call screener
 
-A self-hosted phone-call bridge: inbound screening plus outbound
-calling. Inbound, an AI assistant answers as a call screener ("Coco"
+A self-hosted call screener. An AI assistant answers as a call screener ("Coco"
 in the example prime prompt). It asks who is calling and why, takes
 a message and callback number, and closes within about three
 minutes. After the call, the operator gets a dot-point summary plus
@@ -73,50 +72,6 @@ The author's live deployment runs with recording on by default —
 that is an operator decision, not a recommendation.
 Recording laws vary by jurisdiction — see [SECURITY.md](SECURITY.md).
 
-## Outbound calling (work in progress)
-
-Outbound is a work in progress: it works in the author's deployment
-but is less battle-tested than inbound screening, and its code is
-documented here rather than included. Added after the first inbound-only version. A job file describes the
-call: number, purpose, what the persona may and may not agree to,
-callback number, voicemail behaviour, time cap. A dispatcher writes
-an Asterisk call file that dials out through the gateway SIM/trunk
-and connects the answered call back into the same adapter/bridge.
-Guardrails: refuses to dial while any call is live, destination
-allowlist (the author restricts to local numbers), no automatic
-retries.
-
-Outbound behaviour that took several live test calls to get right:
-
-- **Pre-priming.** The voice session is primed and started *before*
-  dialling, so the persona speaks immediately on answer instead of
-  seconds later. Pre-answer speech is buffered and replayed for
-  person-to-person calls.
-- **Business/IVR mode.** For menu/hold/queue systems the buffered
-  opening is discarded, persona audio is gated until a short human
-  greeting is detected, and the persona stays silent through
-  recordings and hold music. Mic input to the model is gated the
-  same way, so menu audio does not trigger replies.
-- **Identity first.** The persona confirms who is on the line before
-  delivering any message details. Wrong person or won't identify:
-  no details, polite goodbye.
-- **Detail discipline.** Main reason in one short sentence first;
-  reference numbers, names and emails only when explicitly asked,
-  one at a time, and given accurately when asked.
-- **Auto-hangup.** The adapter watches the page transcript for the
-  persona's closing goodbye and hangs up shortly after speech ends,
-  inbound and outbound. Primes reserve "goodbye" for the final
-  sentence so it does not fire early.
-- **Caller-ID presentation.** Outbound calls can hide caller ID
-  (gateway permitting, e.g. a `#31#` prefix). The author's rule:
-  shown for test calls, hidden for calls to anyone else. Note some
-  recipients screen hidden numbers to voicemail.
-- **Persona primes.** Outbound uses a warmer, bubblier prime than
-  the inbound screener, rendered per job. Example:
-  [`examples/outbound-prime.example.txt`](examples/outbound-prime.example.txt).
-  DTMF menu navigation is not implemented (phase 2); voicemail
-  handling is prompt-based only.
-
 ## After-call pipeline (documented, not included)
 
 - Caller-ID capture: identity headers (`P-Asserted-Identity`,
@@ -171,7 +126,6 @@ Outbound behaviour that took several live test calls to get right:
 - Token cost: each call re-sends the chat context. Short calls have
   measured ~135k tokens; longer screening calls 250k+.
 - Known rough edges: the opening greeting occasionally duplicates;
-  outbound intro timing after a human greeting is still being tuned;
   a determined caller may get an AI admission despite the prime.
 
 ## Licence

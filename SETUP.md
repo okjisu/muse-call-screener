@@ -92,23 +92,6 @@ Three pieces run on the host:
 None of the bridge ports are authenticated. LAN-only is a requirement,
 not a suggestion — see [SECURITY.md](SECURITY.md).
 
-## Outbound calling (optional)
-
-1. A job runner writes a job JSON (destination, purpose, limits,
-   callback, voicemail behaviour, max minutes) and an Asterisk call
-   file that dials via your gateway/trunk, then connects the answered
-   channel to a dedicated outbound extension feeding the same
-   adapter. Use distinct AudioSocket UUIDs per direction so an
-   inbound call can abort a waiting outbound session.
-2. Pre-prime: start the voice session and render the outbound prime
-   (see `examples/outbound-prime.example.txt`) before dialling.
-   Buffer pre-answer speech; replay it on answer for person calls,
-   discard and gate it for business/IVR numbers.
-3. Guardrails: refuse to dial while a call is live, allowlist
-   destinations, no retries. Decide your caller-ID presentation
-   policy (shown vs hidden) before first use.
-4. Recording and summaries reuse the inbound pipeline, with a job
-   sidecar file so the summary can state the call's purpose/outcome.
 
 ## After-call summary (not included)
 
