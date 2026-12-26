@@ -35,6 +35,22 @@ UI, and the assistant's voice is tapped back out to the phone line:
 - `orchestrate.py` drives Chromium over CDP: warm standby page, inject
   the bridge, send the screener prime prompt, click Call.
 
+## Potential uses
+
+Built-in phone screening has a fixed prompt. This screener's prompt is
+editable, and that changes what the number can do. For example:
+
+- After-hours business line, taking orders and callback numbers while
+  you're closed
+- Rental enquiries that ask budget, move-in date and household size
+- Tradie quote intake with address and urgency, brief waiting in chat
+- Support triage that gets the order number first and only passes
+  refunds to a human
+- An elderly parent's line where family ring through and scams get
+  screened out
+- A second number for selling online, buyers screened, address never
+  given until you approve
+
 ## Architecture
 
 ```mermaid
