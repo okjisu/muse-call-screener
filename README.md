@@ -41,6 +41,27 @@ Built-in phone screening asks one fixed question. Here the prompt is yours to wr
 
 It also works defensively. An elderly parent's line can let family ring through and screen out scams. A second number for selling online can screen buyers and keep your address private until you approve giving it out.
 
+## Features
+
+**Telephony**
+- Asterisk integration over AudioSocket, real-time audio both ways
+- Caller ID captured from SIP headers before the screener answers
+- Busy-call handling and a hard call-duration cap
+
+**Conversation**
+- Editable screener prompt, so the same number can take messages, bookings or orders
+- Warm standby browser page, so callers wait seconds, not a cold start
+- Hold audio while the screener connects
+
+**Audio**
+- 8 kHz phone audio converted to 48 kHz browser audio and back
+- Anti-alias filtering, splice repair and de-clicking
+- Bounded buffering with paced 20 ms frames
+
+**Testing**
+- Synthetic AudioSocket test, no phone line needed
+- Adapter and bridge kept separate, so each can be tested alone
+
 ## Architecture
 
 ```mermaid
